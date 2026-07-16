@@ -135,3 +135,84 @@ Average Latency:
 Queries/sec:
 56.6691
 
+Enabling /fp:fast (/O2 /arch:AVX2 /fp:fas) reduced average search latency from 17.67 ms to 4.31 ms while preserving acceptable search results. The compiler was able to perform much more aggressive floating-point optimizations, illustrating that compiler flags alone can have an impact comparable to or greater than many source-level optimizations.
+
+Dataset size: 100000
+Dimensions: 128
+
+Build Time:
+43.6003 ms
+
+Total Search Time:
+431.419 ms
+
+Average Latency:
+4.31419 ms
+
+Queries/sec:
+231.793
+
+Ok so with the intent of more about SIMD, I ended up writing the dot product kernel using AVX2 ISA . When I benchmarked the AVX2 dot product kernel , it ended up performing quiet similar to the above scenario with just /O2 as a flag. Adding the other flags (/arch:AVX2 and /fp:fast) didn't effect the latency significantly .
+
+| Flags                     | Kernel      | Result             |
+| ------------------------- | ----------- | ------------------ |
+| `/O2`                     | scalar      | ~17.6 ms           |
+| `/O2`                     | manual AVX2 | ~4.7 ms            |
+| `/O2 /arch:AVX2 /fp:fast` | scalar      | ~4.5 ms            |
+
+
+The next real speedup will most likely be via multithreading from what I observe .
+After implementing multithreading :
+Dataset size: 100000
+Dimensions: 128
+Number of Threads: 6
+
+Build Time:
+28.6447 ms
+
+Total Search Time:
+299.364 ms
+
+Average Latency:
+2.99364 ms
+
+Queries/sec:
+334.042
+
+I tried out different number of threads , the best one ended up being threads = 4. I also updated my benchmark calculation code.
+| Parameter | Value |
+|-----------|-------|
+| Dataset Size | 100,000 vectors |
+| Dimension | 128 |
+| Threads | 4 |
+| Top-K | 10 |
+| Compiler | MSVC |
+| Flags | `/O2 /arch:AVX2 /fp:fast` |
+
+- **Build Time:** 29.27 ms
+
+### Search Performance
+
+| Metric | Value |
+|--------|------:|
+| Mean Latency | 2.988 ms |
+| Median Latency | 2.969 ms |
+| Standard Deviation | 0.207 ms |
+| Minimum Latency | 2.738 ms |
+| Maximum Latency | 3.393 ms |
+| Queries/sec | 334.626 |
+
+### Individual Runs
+
+| Run | Latency (ms) |
+|----:|-------------:|
+| 1 | 3.034 |
+| 2 | 2.799 |
+| 3 | 2.738 |
+| 4 | 2.755 |
+| 5 | 2.848 |
+| 6 | 3.086 |
+| 7 | 3.393 |
+| 8 | 3.242 |
+| 9 | 2.904 |
+| 10 | 3.084 |
