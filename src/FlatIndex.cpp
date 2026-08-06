@@ -8,7 +8,7 @@
 #include "Calc.h"
 #include <thread>
 #include "TopKHeap.h"
-void FlatIndex::add(const std::vector<std::vector<float>> &vectors)
+void FlatIndex::build(const std::vector<std::vector<float>> &vectors)
 {
     if (vectors.empty())
     {
@@ -33,62 +33,7 @@ void FlatIndex::add(const std::vector<std::vector<float>> &vectors)
 }
 std::vector<std::pair<int, float>> FlatIndex::search(const std::vector<float> &query, int k)
 {
-    if (vectors_.empty())
-    {
-        return {};
-    }
-    if (query.empty())
-    {
-        return {};
-    }
-    if (query.size() != dim_)
-    {
-        throw std::invalid_argument("Dimension Mismatch");
-    }
-    if (k <= 0)
-    {
-        throw std::invalid_argument("Ensure that argument 'k' is positive");
-    }
-    std::priority_queue<
-        std::pair<float, int>,
-        std::vector<std::pair<float, int>>,
-        std::greater<std::pair<float, int>>>
-        topKHeap;
-    auto normalizedQuery = query;
-    float *normquery = normalizedQuery.data();
-    Calc::normalize(normquery, dim_);
-    for (size_t index = 0; index < vectors_.size() / dim_; index++)
-    {
-        const float *vec = vectors_.data() + index * dim_;
-        float current_similarity = Calc::dot_product(normquery, vec, dim_);
-        if (index < static_cast<size_t>(k))
-        {
-            topKHeap.push({current_similarity, static_cast<int>(index)});
-        }
-        else
-        {
-            if (topKHeap.top().first < current_similarity)
-            {
-                topKHeap.pop();
-                topKHeap.push({current_similarity, static_cast<int>(index)});
-            }
-        }
-    }
-    std::vector<std::pair<int, float>> topKsimilar;
-    size_t K = std::min(static_cast<size_t>(k), vectors_.size() / dim_);
-    topKsimilar.reserve(K);
-    while (!topKHeap.empty())
-    {
-        auto [similarity, index] = topKHeap.top();
-        topKHeap.pop();
-        topKsimilar.emplace_back(index, similarity);
-    }
-    std::reverse(topKsimilar.begin(), topKsimilar.end());
-    return topKsimilar;
-}
-
-std::vector<std::pair<int, float>> FlatIndex::parallel_search(const std::vector<float> &query, int k, int num_threads)
-{
+    const int num_threads = 4;
     if (vectors_.empty())
     {
         return {};

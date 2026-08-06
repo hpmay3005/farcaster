@@ -34,7 +34,7 @@ namespace Calc
         }
     }
 
-    float hsum_avx(__m256 v)
+    inline float hsum_avx(__m256 v)
     {
         __m128 lo = _mm256_castps256_ps128(v);
         __m128 hi = _mm256_extractf128_ps(v, 1);
