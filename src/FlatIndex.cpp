@@ -6,7 +6,9 @@
 #include <utility>
 #include <queue>
 #include "Calc.h"
-void FlatIndex::add(const std::vector<std::vector<float>> &vectors)
+#include <thread>
+#include "TopKHeap.h"
+void FlatIndex::build(const std::vector<std::vector<float>> &vectors)
 {
     if (vectors.empty())
     {
@@ -24,12 +26,14 @@ void FlatIndex::add(const std::vector<std::vector<float>> &vectors)
             throw std::invalid_argument("The dimension of all vectors must be the same");
         }
         auto normalized = vector;
-        Calc::normalize(normalized);
+        float *norm = normalized.data();
+        Calc::normalize(norm, dim_);
         vectors_.insert(vectors_.end(), normalized.begin(), normalized.end());
     }
 }
 std::vector<std::pair<int, float>> FlatIndex::search(const std::vector<float> &query, int k)
 {
+    const int num_threads = 4;
     if (vectors_.empty())
     {
         return {};
@@ -46,45 +50,45 @@ std::vector<std::pair<int, float>> FlatIndex::search(const std::vector<float> &q
     {
         throw std::invalid_argument("Ensure that argument 'k' is positive");
     }
-    std::priority_queue<
-        std::pair<float, int>,
-        std::vector<std::pair<float, int>>,
-        std::greater<std::pair<float, int>>>
-        topKHeap;
-    auto normalizedQuery = query;
-    Calc::normalize(normalizedQuery);
-    for (size_t index = 0; index < vectors_.size() / dim_; index++)
+    std::vector<std::thread> threads;
+    threads.reserve(num_threads);
+    std::vector<std::vector<std::pair<float, int>>> partial_results(num_threads);
+    size_t num_vectors = vectors_.size() / dim_;
+    int chunk_size = (static_cast<int>(num_vectors) + num_threads - 1) / num_threads;
+    auto query__ = query;
+    float *normalizeQuery = query__.data();
+    Calc::normalize(normalizeQuery, dim_);
+    const float *query_ = normalizeQuery;
+    const float *vectors = vectors_.data();
+    for (int t = 0; t < num_threads; t++)
     {
-        float current_similarity = 0.0f;
-        const float *vec = vectors_.data() + index * dim_;
-        for (size_t dimension = 0; dimension < dim_; dimension++)
-        {
-            current_similarity += normalizedQuery[dimension] * vec[dimension];
-        }
-        if ((int)index < k)
-        {
-            topKHeap.push({current_similarity, static_cast<int>(index)});
-        }
-        else
-        {
-            if (topKHeap.top().first < current_similarity)
-            {
-                topKHeap.pop();
-                topKHeap.push({current_similarity, static_cast<int>(index)});
-            }
-        }
+        int start = t * chunk_size;
+        int end = std::min(start + chunk_size, static_cast<int>(num_vectors));
+        if (start >= end)
+            continue;
+        threads.emplace_back([&, start, end, t]()
+                             { partial_results[t] = TopKHeap::localTopk(query_, vectors, dim_, start, end, k); });
     }
-    std::vector<std::pair<int, float>> topKsimilar;
-    size_t K = std::min(static_cast<size_t>(k), vectors_.size() / dim_);
-    topKsimilar.reserve(K);
-    while (!topKHeap.empty())
+    for (auto &th : threads)
     {
-        auto [similarity, index] = topKHeap.top();
-        topKHeap.pop();
-        topKsimilar.emplace_back(index, similarity);
+        th.join();
     }
-    std::reverse(topKsimilar.begin(), topKsimilar.end());
-    return topKsimilar;
+    std::vector<std::pair<float, int>> merged;
+    merged.reserve(k * num_threads);
+    for (auto &partial : partial_results)
+        merged.insert(merged.end(), partial.begin(), partial.end());
+    std::partial_sort(merged.begin(),
+                      merged.begin() + std::min<size_t>(k, merged.size()),
+                      merged.end(),
+                      [](const auto &a, const auto &b)
+                      { return a.first > b.first; });
+    if (merged.size() > static_cast<size_t>(k))
+        merged.resize(k);
+    std::vector<std::pair<int, float>> result;
+    result.reserve(merged.size());
+    for (auto &[score, idx] : merged)
+        result.emplace_back(idx, score);
+    return result;
 }
 /*
 Currently writing the brute force approach to the vector search problem.

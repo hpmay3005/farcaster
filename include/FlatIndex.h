@@ -5,7 +5,7 @@
 class FlatIndex
 {
 public:
-    void add(const std::vector<std::vector<float>> &vectors);
+    void build(const std::vector<std::vector<float>> &vectors);
 
     std::vector<std::pair<int, float>> search(
         const std::vector<float> &query,

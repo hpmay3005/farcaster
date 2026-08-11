@@ -9,14 +9,14 @@ include_directories(include)
 
 file(GLOB_RECURSE SOURCES "src/*.cpp")
 
-add_executable(farcaster main.cpp benchmark.cpp ${SOURCES})
-
-#target_compile_options(farcaster PRIVATE
-#    $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2>
-#    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-O3 -march=native>
-#)
+add_executable(farcaster main.cpp ${SOURCES})
 
 target_compile_options(farcaster PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/O2>
-    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-O3>
+    $<$<CXX_COMPILER_ID:MSVC>:/O2 /arch:AVX2 /fp:fast>
+    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-O3 -march=native>
 )
+
+#target_compile_options(farcaster PRIVATE
+#    $<$<CXX_COMPILER_ID:MSVC>:/O2 >
+#    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-O3>
+#)
